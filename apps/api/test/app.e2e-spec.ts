@@ -494,6 +494,93 @@ describe('Реестр проектов API (e2e)', () => {
     });
   });
 
+  describe('Документы и отметки владельца (договор, счёт, подписание, оплата)', () => {
+    const OWNER_DOC_KEY = /^(documents|customerSigned|paymentReceived)$/;
+    const findDocKeys = (value: unknown, path = '$'): string[] => {
+      if (Array.isArray(value)) return value.flatMap((v, i) => findDocKeys(v, `${path}[${i}]`));
+      if (value && typeof value === 'object') {
+        return Object.entries(value).flatMap(([k, v]) => [
+          ...(OWNER_DOC_KEY.test(k) ? [`${path}.${k}`] : []),
+          ...findDocKeys(v, `${path}.${k}`),
+        ]);
+      }
+      return [];
+    };
+    let contractId: string;
+
+    it('владелец прикладывает договор и счёт даже к завершённому проекту', async () => {
+      const c = await owner
+        .post('/api/v1/projects/PRJ-000001/documents/contract')
+        .attach('file', Buffer.from('договор'), 'Договор №15.pdf')
+        .expect(201);
+      expect(c.body).toMatchObject({ category: 'CONTRACT', fileName: 'Договор №15.pdf' });
+      contractId = c.body.id;
+      await owner
+        .post('/api/v1/projects/PRJ-000001/documents/invoice')
+        .attach('file', Buffer.from('счёт'), 'Счёт 42.pdf')
+        .expect(201);
+      await owner.post('/api/v1/projects/PRJ-000001/documents/act').attach('file', Buffer.from('x'), 'a.pdf').expect(404);
+      await owner.post('/api/v1/projects/PRJ-000001/documents/invoice').send({ url: 'https://x.ru' }).expect(400);
+
+      const p = await owner.get('/api/v1/projects/PRJ-000001').expect(200);
+      expect(p.body.documents.contract.map((a: { title: string }) => a.title)).toEqual(['Договор №15.pdf']);
+      expect(p.body.documents.invoice.map((a: { title: string }) => a.title)).toEqual(['Счёт 42.pdf']);
+      // В постановку документы владельца не попадают.
+      expect(p.body.attachments.some((a: { title: string }) => a.title === 'Договор №15.pdf')).toBe(false);
+      expect(p.body).toMatchObject({ customerSigned: false, paymentReceived: false });
+    });
+
+    it('владелец ставит отметки; версия карточки не меняется', async () => {
+      const before = await owner.get('/api/v1/projects/PRJ-000001').expect(200);
+      const res = await owner
+        .patch('/api/v1/projects/PRJ-000001/doc-status')
+        .send({ customerSigned: true })
+        .expect(200);
+      expect(res.body).toMatchObject({ customerSigned: true, paymentReceived: false, version: before.body.version });
+      await owner.patch('/api/v1/projects/PRJ-000001/doc-status').send({ paymentReceived: 'да' }).expect(400);
+      await owner.patch('/api/v1/projects/PRJ-000001/doc-status').send({ paymentReceived: true }).expect(200);
+      const list = await owner.get('/api/v1/projects').expect(200);
+      expect(list.body.items[0]).toMatchObject({ customerSigned: true, paymentReceived: true });
+      const history = await owner.get('/api/v1/projects/PRJ-000001/history').expect(200);
+      const fields = history.body.items.map((e: { field: string }) => e.field);
+      for (const f of ['contract', 'invoice', 'customerSigned', 'paymentReceived']) expect(fields).toContain(f);
+    });
+
+    it('РП документов и отметок не видит и менять не может', async () => {
+      for (const url of [
+        '/api/v1/projects',
+        '/api/v1/projects/PRJ-000001',
+        '/api/v1/projects/PRJ-000001/history',
+      ]) {
+        const res = await pm.get(url).expect(200);
+        expect({ url, keys: findDocKeys(res.body) }).toEqual({ url, keys: [] });
+        expect(JSON.stringify(res.body)).not.toMatch(/Договор №15|Счёт 42/);
+      }
+      await pm.get(`/api/v1/attachments/${contractId}/download`).expect(404);
+      await pm.delete(`/api/v1/attachments/${contractId}`).expect(404);
+      await pm.patch('/api/v1/projects/PRJ-000001/doc-status').send({ customerSigned: false }).expect(403);
+      await pm
+        .post('/api/v1/projects/PRJ-000001/documents/contract')
+        .attach('file', Buffer.from('x'), 'x.pdf')
+        .expect(403);
+      const file = await pm.get('/api/v1/projects/PRJ-000001/export').buffer(true).parse(binaryParser).expect(200);
+      const xlsx = await xlsxHeaders(file.body);
+      expect(xlsx.values.join('|')).not.toMatch(/Договор|Счёт|подписаны|поступили/);
+    });
+
+    it('владелец скачивает и удаляет договор', async () => {
+      const dl = await owner
+        .get(`/api/v1/attachments/${contractId}/download`)
+        .buffer(true)
+        .parse(binaryParser)
+        .expect(200);
+      expect((dl.body as Buffer).toString('utf8')).toBe('договор');
+      await owner.delete(`/api/v1/attachments/${contractId}`).expect(204);
+      const p = await owner.get('/api/v1/projects/PRJ-000001').expect(200);
+      expect(p.body.documents.contract).toEqual([]);
+    });
+  });
+
   describe('REQ-06 удаление проекта', () => {
     it('РП удаляет только черновик; владелец не удаляет', async () => {
       await pm.delete('/api/v1/projects/PRJ-000001').expect(409);

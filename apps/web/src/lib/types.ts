@@ -48,10 +48,15 @@ export interface ProjectListItem {
   manager: UserRef;
   owner: UserRef;
   totals: Totals;
+  /** Отметки владельца: у РП этих ключей в ответе нет. */
+  customerSigned?: boolean;
+  paymentReceived?: boolean;
 }
 
 export interface Project extends ProjectListItem {
   attachments: Attachment[];
+  /** Договор и счёт: приходят только владельцу. */
+  documents?: { contract: Attachment[]; invoice: Attachment[] };
   allowedTransitions: ProjectStatus[];
   canDelete: boolean;
 }

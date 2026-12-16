@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, notInArray } from 'drizzle-orm';
 import { DB, type Db, type DbOrTx } from '../db/db.module';
 import { auditEntries, users, type Role } from '../db/schema';
-import { canSeeCosts, OWNER_ONLY_FIELDS } from './visibility';
+import { canSeeCosts, OWNER_ONLY_AUDIT_FIELDS } from './visibility';
 
 export interface AuditInput {
   projectId: string;
@@ -54,7 +54,7 @@ export class AuditService {
     const conditions = [eq(auditEntries.projectId, projectId)];
     if (entityId) conditions.push(eq(auditEntries.entityId, entityId));
     if (!canSeeCosts(role)) {
-      conditions.push(notInArray(auditEntries.field, [...OWNER_ONLY_FIELDS]));
+      conditions.push(notInArray(auditEntries.field, [...OWNER_ONLY_AUDIT_FIELDS]));
     }
     const rows = await this.db
       .select({

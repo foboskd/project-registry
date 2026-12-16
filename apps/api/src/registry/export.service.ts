@@ -58,6 +58,8 @@ export class ExportService {
             { header: 'Итоговая стоимость', key: 'finalCost', width: 18, style: { numFmt: MONEY_FORMAT } },
             { header: 'Оценено работ', key: 'priced', width: 10 },
             { header: 'Изменены после оценки', key: 'changed', width: 12 },
+            { header: 'Документы подписаны заказчиком', key: 'signed', width: 14 },
+            { header: 'Средства поступили, договор закрыт', key: 'paid', width: 14 },
           ]
         : []),
       { header: 'Обновлён', key: 'updatedAt', width: 18, style: { numFmt: 'dd.mm.yyyy hh:mm' } },
@@ -78,6 +80,8 @@ export class ExportService {
               finalCost: num(p.totals.finalCost),
               priced: `${p.totals.pricedTasksCount} из ${p.totals.tasksCount}`,
               changed: p.totals.changedAfterPricingCount,
+              signed: p.customerSigned ? 'Да' : 'Нет',
+              paid: p.paymentReceived ? 'Да' : 'Нет',
             }
           : {}),
         updatedAt: p.updatedAt,
@@ -115,6 +119,10 @@ export class ExportService {
         ['Фактическая стоимость, ₽', num(project.totals.actualCost)],
         ['Итоговая стоимость, ₽', num(project.totals.finalCost)],
         ['Оценено работ', `${project.totals.pricedTasksCount} из ${project.totals.tasksCount}`],
+        ['Договор', (project.documents?.contract ?? []).map((a) => a.title).join('\n')],
+        ['Счёт', (project.documents?.invoice ?? []).map((a) => a.title).join('\n')],
+        ['Документы подписаны заказчиком', project.customerSigned ? 'Да' : 'Нет'],
+        ['Средства поступили, договор закрыт', project.paymentReceived ? 'Да' : 'Нет'],
       );
     }
     infoRows.push([

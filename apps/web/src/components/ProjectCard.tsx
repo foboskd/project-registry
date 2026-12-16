@@ -25,6 +25,7 @@ import { useMe } from '@/lib/hooks';
 import type { Project, ProjectStatus } from '@/lib/types';
 import { Attachments } from './Attachments';
 import { History } from './History';
+import { OwnerDocuments } from './OwnerDocuments';
 import { ProjectEditModal } from './ProjectEditModal';
 import { StatusTag } from './StatusTag';
 import { TaskDrawer } from './TaskDrawer';
@@ -177,6 +178,8 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
           </Typography.Paragraph>
         )}
       </Card>
+
+      {isOwner && <OwnerDocuments project={project} onChange={refresh} />}
 
       <Card>
         <Tabs

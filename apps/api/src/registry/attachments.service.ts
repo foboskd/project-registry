@@ -7,11 +7,26 @@ import type { AuthUser } from '../auth/auth.decorators';
 import { projectCode, taskCode } from '../common/codes';
 import { badRequest, notFound } from '../common/errors';
 import { DB, type Db } from '../db/db.module';
-import { attachments, projects, tasks, users, type Project, type Task } from '../db/schema';
+import {
+  attachments,
+  projects,
+  tasks,
+  users,
+  type AttachmentCategory,
+  type Project,
+  type Task,
+} from '../db/schema';
 import { STORAGE, type FileStorage } from '../storage/storage';
 import { AuditService } from './audit.service';
 import type { AddAttachmentDto } from './dto';
 import { assertEditable, findProject, findTask } from './lookup';
+import { canSeeCosts } from './visibility';
+
+/** Документы владельца: категория вложения → поле журнала. */
+export const DOC_CATEGORIES = { contract: 'CONTRACT', invoice: 'INVOICE' } as const;
+export type DocKind = keyof typeof DOC_CATEGORIES;
+const auditField = (c: AttachmentCategory) =>
+  c === 'CONTRACT' ? 'contract' : c === 'INVOICE' ? 'invoice' : 'attachment';
 
 /** Исполняемые файлы не принимаем. */
 const BLOCKED_EXTENSIONS = new Set([
@@ -41,7 +56,7 @@ export class AttachmentsService {
     private readonly audit: AuditService,
   ) {}
 
-  async listFor(parent: { projectId?: string; taskId?: string }) {
+  async listFor(parent: { projectId?: string; taskId?: string }, category: AttachmentCategory = 'GENERAL') {
     const rows = await this.db
       .select({
         id: attachments.id,
@@ -58,9 +73,12 @@ export class AttachmentsService {
       .from(attachments)
       .innerJoin(users, eq(users.id, attachments.uploadedBy))
       .where(
-        parent.projectId
-          ? eq(attachments.projectId, parent.projectId)
-          : eq(attachments.taskId, parent.taskId!),
+        and(
+          parent.projectId
+            ? eq(attachments.projectId, parent.projectId)
+            : eq(attachments.taskId, parent.taskId!),
+          eq(attachments.category, category),
+        ),
       )
       .orderBy(asc(attachments.createdAt));
     return rows.map(({ uploadedById, uploadedByName, ...a }) => ({
@@ -94,6 +112,15 @@ export class AttachmentsService {
     return this.add({ project }, file, dto, user, true);
   }
 
+  /** Договор или счёт проекта. Только владелец; можно и в закрытом проекте. */
+  async addDocument(code: string, kind: DocKind, file: UploadedFile | undefined, user: AuthUser) {
+    const category = DOC_CATEGORIES[kind];
+    if (!category) throw notFound('Неизвестный тип документа');
+    if (!file) throw badRequest('NOTHING_TO_ATTACH', 'Передайте файл (поле file)');
+    const project = await findProject(this.db, code);
+    return this.add({ project }, file, {}, user, false, category);
+  }
+
   async addToTask(code: string, file: UploadedFile | undefined, dto: AddAttachmentDto, user: AuthUser) {
     const { project, task } = await findTask(this.db, code);
     assertEditable(project);
@@ -106,6 +133,7 @@ export class AttachmentsService {
     dto: AddAttachmentDto,
     user: AuthUser,
     linksAllowed: boolean,
+    category: AttachmentCategory = 'GENERAL',
   ) {
     const { project, task } = target;
     let values: typeof attachments.$inferInsert;
@@ -131,6 +159,7 @@ export class AttachmentsService {
       throw badRequest('NOTHING_TO_ATTACH', 'Передайте файл (поле file) или ссылку (поле url)');
     }
 
+    values.category = category;
     if (task) values.taskId = task.id;
     else values.projectId = project.id;
 
@@ -143,7 +172,7 @@ export class AttachmentsService {
           entityType: task ? 'TASK' : 'PROJECT',
           entityId: task?.id ?? project.id,
           entityCode: task ? taskCode(project.number, task.number) : projectCode(project.number),
-          field: 'attachment',
+          field: auditField(category),
           newValue: values.title,
         },
       ]);
@@ -170,8 +199,13 @@ export class AttachmentsService {
     return row;
   }
 
-  async download(id: string): Promise<{ stream: Readable; fileName: string; mimeType: string; size: number }> {
+  async download(
+    id: string,
+    user: AuthUser,
+  ): Promise<{ stream: Readable; fileName: string; mimeType: string; size: number }> {
     const { attachment } = await this.load(id);
+    // Для РП документов владельца не существует.
+    if (attachment.category !== 'GENERAL' && !canSeeCosts(user.role)) throw notFound('Вложение не найдено');
     if (attachment.kind !== 'FILE' || !attachment.storageKey) {
       throw badRequest('NOT_A_FILE', 'Это ссылка, а не файл');
     }
@@ -185,7 +219,11 @@ export class AttachmentsService {
 
   async remove(id: string, user: AuthUser) {
     const { attachment, project, task } = await this.load(id);
-    assertEditable(project);
+    if (attachment.category !== 'GENERAL') {
+      if (!canSeeCosts(user.role)) throw notFound('Вложение не найдено');
+    } else {
+      assertEditable(project);
+    }
     await this.db.transaction(async (tx) => {
       await tx.delete(attachments).where(eq(attachments.id, id));
       await tx.update(projects).set({ updatedAt: new Date() }).where(eq(projects.id, project.id));
@@ -195,7 +233,7 @@ export class AttachmentsService {
           entityType: task ? 'TASK' : 'PROJECT',
           entityId: task?.id ?? project.id,
           entityCode: task ? taskCode(project.number, task.number) : projectCode(project.number),
-          field: 'attachment',
+          field: auditField(attachment.category),
           oldValue: attachment.title,
         },
       ]);

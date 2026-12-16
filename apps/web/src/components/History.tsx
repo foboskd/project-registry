@@ -12,6 +12,10 @@ function describe(e: HistoryEntry) {
   if (e.field === 'attachment') {
     return e.newValue ? `Добавлено вложение: ${e.newValue}` : `Удалено вложение: ${e.oldValue}`;
   }
+  if (e.field === 'contract' || e.field === 'invoice') {
+    const what = e.field === 'contract' ? 'договора' : 'счёта';
+    return e.newValue ? `Добавлен файл ${what}: ${e.newValue}` : `Удалён файл ${what}: ${e.oldValue}`;
+  }
   const label = HISTORY_FIELDS[e.field] ?? e.field;
   return `${label}: ${historyValue(e.field, e.oldValue)} → ${historyValue(e.field, e.newValue)}`;
 }

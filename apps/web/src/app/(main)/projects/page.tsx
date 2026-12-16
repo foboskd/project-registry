@@ -1,6 +1,12 @@
 'use client';
 
-import { DownloadOutlined, ExclamationCircleOutlined, PlusOutlined } from '@ant-design/icons';
+import {
+  CheckCircleOutlined,
+  DownloadOutlined,
+  ExclamationCircleOutlined,
+  FileDoneOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Alert, Button, Input, Select, Table, Tooltip, Typography } from 'antd';
 import type { ColumnsType, TablePaginationConfig } from 'antd/es/table';
@@ -101,6 +107,21 @@ export default function RegistryPage() {
                   <ExclamationCircleOutlined style={{ color: '#fa8c16' }} />
                 </Tooltip>
               )}
+            </span>
+          ),
+        },
+        {
+          title: 'Документы',
+          key: 'docs',
+          width: 110,
+          render: (_, p) => (
+            <span style={{ fontSize: 16, whiteSpace: 'nowrap' }}>
+              <Tooltip title={p.customerSigned ? 'Документы подписаны заказчиком' : 'Документы не подписаны'}>
+                <FileDoneOutlined style={{ color: p.customerSigned ? '#52c41a' : '#d9d9d9', marginRight: 8 }} />
+              </Tooltip>
+              <Tooltip title={p.paymentReceived ? 'Средства поступили, договор закрыт' : 'Оплаты нет'}>
+                <CheckCircleOutlined style={{ color: p.paymentReceived ? '#52c41a' : '#d9d9d9' }} />
+              </Tooltip>
             </span>
           ),
         },

@@ -25,6 +25,8 @@ export const projectStatus = pgEnum('project_status', [
   'DONE',
 ]);
 export const attachmentKind = pgEnum('attachment_kind', ['FILE', 'LINK']);
+/** GENERAL — постановка/материалы; CONTRACT и INVOICE — документы владельца (договор, счёт). */
+export const attachmentCategory = pgEnum('attachment_category', ['GENERAL', 'CONTRACT', 'INVOICE']);
 export const auditEntity = pgEnum('audit_entity', ['PROJECT', 'TASK']);
 
 const timestamps = {
@@ -84,6 +86,9 @@ export const projects = pgTable(
       .references(() => users.id),
     // Счётчик номеров работ внутри проекта; номера удалённых работ не переиспользуются.
     taskSeq: integer('task_seq').notNull().default(0),
+    // Отметки владельца: документы подписаны заказчиком; средства поступили, договор закрыт.
+    customerSigned: boolean('customer_signed').notNull().default(false),
+    paymentReceived: boolean('payment_received').notNull().default(false),
     version: integer('version').notNull().default(1),
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
     ...timestamps,
@@ -129,6 +134,7 @@ export const attachments = pgTable(
     projectId: uuid('project_id').references(() => projects.id),
     taskId: uuid('task_id').references(() => tasks.id),
     kind: attachmentKind('kind').notNull(),
+    category: attachmentCategory('category').notNull().default('GENERAL'),
     title: varchar('title', { length: 255 }).notNull(),
     url: text('url'),
     storageKey: text('storage_key'),
@@ -179,5 +185,6 @@ export type User = typeof users.$inferSelect;
 export type Project = typeof projects.$inferSelect;
 export type Task = typeof tasks.$inferSelect;
 export type Attachment = typeof attachments.$inferSelect;
+export type AttachmentCategory = (typeof attachmentCategory.enumValues)[number];
 export type Role = (typeof userRole.enumValues)[number];
 export type ProjectStatus = (typeof projectStatus.enumValues)[number];

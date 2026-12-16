@@ -59,12 +59,18 @@ export const HISTORY_FIELDS: Record<string, string> = {
   actualCost: 'Фактическая стоимость',
   finalCost: 'Итоговая стоимость',
   changedAfterPricing: 'Изменена после оценки',
+  contract: 'Договор',
+  invoice: 'Счёт',
+  customerSigned: 'Документы подписаны заказчиком',
+  paymentReceived: 'Средства поступили, договор закрыт',
 };
 
 export function historyValue(field: string, value: string | null): string {
   if (value === null) return '—';
   if (field === 'status') return STATUS[value as ProjectStatus]?.label ?? value;
   if (field === 'actualCost' || field === 'finalCost') return money(value);
-  if (field === 'changedAfterPricing') return value === 'true' ? 'да' : 'нет';
+  if (field === 'changedAfterPricing' || field === 'customerSigned' || field === 'paymentReceived') {
+    return value === 'true' ? 'да' : 'нет';
+  }
   return value;
 }

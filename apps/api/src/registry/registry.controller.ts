@@ -19,13 +19,21 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiConsumes, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { CurrentUser, Roles, type AuthUser } from '../auth/auth.decorators';
-import { AttachmentsService, maxUploadBytes, type UploadedFile as File } from './attachments.service';
+import { notFound } from '../common/errors';
+import {
+  AttachmentsService,
+  DOC_CATEGORIES,
+  maxUploadBytes,
+  type DocKind,
+  type UploadedFile as File,
+} from './attachments.service';
 import {
   AddAttachmentDto,
   CreateProjectDto,
   CreateTaskDto,
   ListProjectsQuery,
   ReorderTasksDto,
+  SetDocStatusDto,
   SetCostsDto,
   TransitionDto,
   UpdateProjectDto,
@@ -148,6 +156,28 @@ export class ProjectsController {
   ) {
     return this.attachments.addToProject(code, file, dto, user);
   }
+
+  /** Отметки владельца: документы подписаны заказчиком / средства поступили, договор закрыт. */
+  @Patch(':code/doc-status')
+  @Roles('OWNER')
+  setDocStatus(@Param('code') code: string, @Body() dto: SetDocStatusDto, @CurrentUser() user: AuthUser) {
+    return this.projects.setDocStatus(code, dto, user);
+  }
+
+  /** Файлы договора (contract) или счёта (invoice). Только владелец, в любом статусе проекта. */
+  @Post(':code/documents/:kind')
+  @Roles('OWNER')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(fileUpload())
+  addDocument(
+    @Param('code') code: string,
+    @Param('kind') kind: string,
+    @UploadedFile() file: File | undefined,
+    @CurrentUser() user: AuthUser,
+  ) {
+    if (!(kind in DOC_CATEGORIES)) throw notFound('Неизвестный тип документа');
+    return this.attachments.addDocument(code, kind as DocKind, file, user);
+  }
 }
 
 @ApiTags('tasks')
@@ -215,8 +245,12 @@ export class AttachmentsController {
 
   /** Файл отдаётся через API после проверки доступа; хранилище наружу не открыто. */
   @Get(':id/download')
-  async download(@Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
-    const file = await this.attachments.download(id);
+  async download(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthUser,
+    @Res() res: Response,
+  ) {
+    const file = await this.attachments.download(id, user);
     res.setHeader('Content-Type', file.mimeType);
     if (file.size) res.setHeader('Content-Length', String(file.size));
     res.setHeader(

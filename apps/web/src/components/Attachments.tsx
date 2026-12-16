@@ -14,9 +14,20 @@ interface Props {
   allowLinks: boolean;
   readOnly: boolean;
   onChange: () => void;
+  /** Подписи для блоков договора и счёта. */
+  emptyText?: string;
+  uploadLabel?: string;
 }
 
-export function Attachments({ items, uploadPath, allowLinks, readOnly, onChange }: Props) {
+export function Attachments({
+  items,
+  uploadPath,
+  allowLinks,
+  readOnly,
+  onChange,
+  emptyText = 'Вложений нет',
+  uploadLabel = 'Прикрепить файл',
+}: Props) {
   const { message } = App.useApp();
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -97,7 +108,7 @@ export function Attachments({ items, uploadPath, allowLinks, readOnly, onChange 
           )}
         />
       ) : (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Вложений нет" />
+        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyText} />
       )}
 
       {!readOnly && (
@@ -111,7 +122,7 @@ export function Attachments({ items, uploadPath, allowLinks, readOnly, onChange 
             }}
           >
             <Button icon={<UploadOutlined />} loading={busy}>
-              Прикрепить файл
+              {uploadLabel}
             </Button>
           </Upload>
           {allowLinks && (

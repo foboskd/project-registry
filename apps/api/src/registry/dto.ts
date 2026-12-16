@@ -4,6 +4,7 @@ import {
   Allow,
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsOptional,
@@ -110,6 +111,18 @@ export class UpdateProjectDto {
   @IsOptional()
   @IsUUID()
   ownerId?: string;
+}
+
+export class SetDocStatusDto {
+  @ApiPropertyOptional({ description: 'Документы подписаны заказчиком' })
+  @IsOptional()
+  @IsBoolean()
+  customerSigned?: boolean;
+
+  @ApiPropertyOptional({ description: 'Средства поступили, договор закрыт' })
+  @IsOptional()
+  @IsBoolean()
+  paymentReceived?: boolean;
 }
 
 export class TransitionDto {

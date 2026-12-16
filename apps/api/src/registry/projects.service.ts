@@ -51,6 +51,8 @@ interface RegistryRow {
   managerName: string;
   ownerId: string;
   ownerName: string;
+  customerSigned: boolean;
+  paymentReceived: boolean;
 }
 
 const manager = alias(users, 'manager');
@@ -185,10 +187,12 @@ export class ProjectsService {
       managerName: manager.fullName,
       ownerId: owner.id,
       ownerName: owner.fullName,
+      customerSigned: projects.customerSigned,
+      paymentReceived: projects.paymentReceived,
     };
   }
 
-  private toItem(r: RegistryRow, totals: ProjectTotals) {
+  private toItem(r: RegistryRow, totals: ProjectTotals, role: Role) {
     return {
       id: r.id,
       code: projectCode(r.number),
@@ -201,6 +205,8 @@ export class ProjectsService {
       manager: { id: r.managerId, fullName: r.managerName },
       owner: { id: r.ownerId, fullName: r.ownerName },
       totals,
+      // Отметки владельца: у остальных ролей ключей нет совсем.
+      ...(canSeeCosts(role) ? { customerSigned: r.customerSigned, paymentReceived: r.paymentReceived } : {}),
     };
   }
 
@@ -224,7 +230,7 @@ export class ProjectsService {
     const totals = await this.totals(this.db, rows.map((r) => r.id), user.role);
     const empty = EMPTY_TOTALS(canSeeCosts(user.role));
     return {
-      items: rows.map((r) => this.toItem(r, totals.get(r.id) ?? empty)),
+      items: rows.map((r) => this.toItem(r, totals.get(r.id) ?? empty, user.role)),
       total,
       page,
       size,
@@ -241,8 +247,16 @@ export class ProjectsService {
       .where(eq(projects.id, project.id));
     const totals = await this.totals(this.db, [project.id], user.role);
     return {
-      ...this.toItem(row, totals.get(project.id) ?? EMPTY_TOTALS(canSeeCosts(user.role))),
+      ...this.toItem(row, totals.get(project.id) ?? EMPTY_TOTALS(canSeeCosts(user.role)), user.role),
       attachments: await this.attachments.listFor({ projectId: project.id }),
+      ...(canSeeCosts(user.role)
+        ? {
+            documents: {
+              contract: await this.attachments.listFor({ projectId: project.id }, 'CONTRACT'),
+              invoice: await this.attachments.listFor({ projectId: project.id }, 'INVOICE'),
+            },
+          }
+        : {}),
       allowedTransitions: TRANSITIONS[project.status]
         .filter((t) => t.roles.includes(user.role))
         .map((t) => t.to),
@@ -349,6 +363,37 @@ export class ProjectsService {
         if (names.owner)
           entries.push({ ...base, field: 'owner', oldValue: nameOf(project.ownerId), newValue: names.owner });
       }
+      await this.audit.record(tx, user.id, entries);
+    });
+    return this.get(code, user);
+  }
+
+  /**
+   * Отметки владельца «документы подписаны заказчиком» и «средства поступили, договор закрыт».
+   * Доступны в любом статусе, в том числе после завершения проекта. Версию проекта не меняют,
+   * чтобы не сбивать одновременное редактирование карточки РП.
+   */
+  async setDocStatus(code: string, dto: { customerSigned?: boolean; paymentReceived?: boolean }, user: AuthUser) {
+    await this.db.transaction(async (tx) => {
+      const project = await findProject(tx, code);
+      const patch: Partial<Project> = {};
+      if (dto.customerSigned !== undefined) patch.customerSigned = dto.customerSigned;
+      if (dto.paymentReceived !== undefined) patch.paymentReceived = dto.paymentReceived;
+      const entries = diffEntries(
+        {
+          projectId: project.id,
+          entityType: 'PROJECT',
+          entityId: project.id,
+          entityCode: projectCode(project.number),
+        },
+        project,
+        patch,
+      );
+      if (!entries.length) return;
+      await tx
+        .update(projects)
+        .set({ ...patch, updatedAt: new Date() })
+        .where(eq(projects.id, project.id));
       await this.audit.record(tx, user.id, entries);
     });
     return this.get(code, user);
