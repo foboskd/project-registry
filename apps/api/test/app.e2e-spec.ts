@@ -195,25 +195,29 @@ describe('Реестр проектов API (e2e)', () => {
     it('РП добавляет работы с номерами PRJ-000001-01…', async () => {
       const a = await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'API реестра', workTypeId: backendTypeId, plannedDays: 5 })
+        .send({ name: 'API реестра', workTypeId: backendTypeId, plannedHours: 5 })
         .expect(201);
       const b = await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'Экран реестра', workTypeId: frontendTypeId, plannedDays: 3 })
+        .send({ name: 'Экран реестра', workTypeId: frontendTypeId, plannedHours: 3 })
         .expect(201);
       expect(a.body.code).toBe('PRJ-000001-01');
       expect(b.body.code).toBe('PRJ-000001-02');
       expect(b.body.project).toEqual({ code: 'PRJ-000001', name: 'Портал поставщика' });
     });
 
-    it('плановый срок — целое число ≥ 1', async () => {
+    it('плановый срок в часах — число больше 0, не больше двух знаков после запятой', async () => {
       await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'X', workTypeId: backendTypeId, plannedDays: 0 })
+        .send({ name: 'X', workTypeId: backendTypeId, plannedHours: 0 })
         .expect(400);
       await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'X', workTypeId: backendTypeId, plannedDays: 1.5 })
+        .send({ name: 'X', workTypeId: backendTypeId, plannedHours: 1.555 })
+        .expect(400);
+      await pm
+        .post('/api/v1/projects/PRJ-000001/tasks')
+        .send({ name: 'X', workTypeId: backendTypeId, plannedHours: 'много' })
         .expect(400);
     });
 
@@ -227,7 +231,7 @@ describe('Реестр проектов API (e2e)', () => {
       expect(list.body.items.map((t: { code: string }) => t.code)).not.toContain('qa');
       await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'QA', workTypeId: wt.body.id, plannedDays: 2 })
+        .send({ name: 'QA', workTypeId: wt.body.id, plannedHours: 2 })
         .expect(400);
     });
 
@@ -254,7 +258,7 @@ describe('Реестр проектов API (e2e)', () => {
     it('РП не может передать стоимость: 403', async () => {
       await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'X', workTypeId: backendTypeId, plannedDays: 1, finalCost: '100.00' })
+        .send({ name: 'X', workTypeId: backendTypeId, plannedHours: 1, finalCost: '100.00' })
         .expect(403);
       const task = await pm.get('/api/v1/tasks/PRJ-000001-01').expect(200);
       await pm
@@ -300,8 +304,8 @@ describe('Реестр проектов API (e2e)', () => {
       const project = await owner.get('/api/v1/projects/PRJ-000001').expect(200);
       expect(project.body.totals).toEqual({
         tasksCount: 2,
-        plannedDays: 8,
-        actualDays: 0,
+        plannedHours: 8,
+        actualHours: 0,
         actualCost: '98000.00',
         finalCost: '125000.00',
         pricedTasksCount: 1,
@@ -323,7 +327,7 @@ describe('Реестр проектов API (e2e)', () => {
       const t = await pm.get('/api/v1/tasks/PRJ-000001-01').expect(200);
       await pm
         .patch('/api/v1/tasks/PRJ-000001-01')
-        .send({ version: t.body.version, plannedDays: 7 })
+        .send({ version: t.body.version, plannedHours: 7 })
         .expect(200);
       const forOwner = await owner.get('/api/v1/tasks/PRJ-000001-01').expect(200);
       expect(forOwner.body.changedAfterPricing).toBe(true);
@@ -334,7 +338,7 @@ describe('Реестр проектов API (e2e)', () => {
 
     it('правка фактического срока отметку не ставит', async () => {
       const t = await pm.get('/api/v1/tasks/PRJ-000001-02').expect(200);
-      await pm.patch('/api/v1/tasks/PRJ-000001-02').send({ version: t.body.version, actualDays: 2 }).expect(200);
+      await pm.patch('/api/v1/tasks/PRJ-000001-02').send({ version: t.body.version, actualHours: 2 }).expect(200);
       const forOwner = await owner.get('/api/v1/tasks/PRJ-000001-02').expect(200);
       expect(forOwner.body.changedAfterPricing).toBe(false);
     });
@@ -453,7 +457,7 @@ describe('Реестр проектов API (e2e)', () => {
     it('РП передаёт на оценку; РП не может отметить «Оценён»', async () => {
       const res = await pm.post('/api/v1/projects/PRJ-000001/transitions').send({ to: 'PRICING' }).expect(200);
       expect(res.body.status).toBe('PRICING');
-      expect(res.body.allowedTransitions).toEqual([]);
+      expect(res.body.allowedTransitions).toEqual(['CANCELLED']);
       await pm.post('/api/v1/projects/PRJ-000001/transitions').send({ to: 'PRICED' }).expect(403);
     });
 
@@ -489,7 +493,7 @@ describe('Реестр проектов API (e2e)', () => {
       expect(res.body.code).toBe('PROJECT_DONE');
       await pm
         .post('/api/v1/projects/PRJ-000001/tasks')
-        .send({ name: 'X', workTypeId: backendTypeId, plannedDays: 1 })
+        .send({ name: 'X', workTypeId: backendTypeId, plannedHours: 1 })
         .expect(409);
     });
   });
@@ -582,9 +586,9 @@ describe('Реестр проектов API (e2e)', () => {
   });
 
   describe('REQ-06 удаление проекта', () => {
-    it('РП удаляет только черновик; владелец не удаляет', async () => {
+    it('РП и владелец удаляют только черновик', async () => {
       await pm.delete('/api/v1/projects/PRJ-000001').expect(409);
-      await owner.delete('/api/v1/projects/PRJ-000002').expect(403);
+      await owner.delete('/api/v1/projects/PRJ-000001').expect(409);
       await pm.delete('/api/v1/projects/PRJ-000002').expect(204);
       await pm.get('/api/v1/projects/PRJ-000002').expect(404);
       const list = await pm.get('/api/v1/projects').expect(200);
@@ -596,11 +600,103 @@ describe('Реестр проектов API (e2e)', () => {
     it('фиксирует создание, правки, статусы и вложения с автором', async () => {
       const res = await owner.get('/api/v1/projects/PRJ-000001/history').expect(200);
       const fields = new Set(res.body.items.map((e: { field: string }) => e.field));
-      for (const f of ['created', 'status', 'plannedDays', 'attachment', 'finalCost', 'changedAfterPricing']) {
+      for (const f of ['created', 'status', 'plannedHours', 'attachment', 'finalCost', 'changedAfterPricing']) {
         expect(fields).toContain(f);
       }
-      const planned = res.body.items.find((e: { field: string }) => e.field === 'plannedDays');
+      const planned = res.body.items.find((e: { field: string }) => e.field === 'plannedHours');
       expect(planned).toMatchObject({ oldValue: '5', newValue: '7', user: { fullName: 'Пётр РП' } });
+    });
+  });
+
+  describe('Отмена, корзина и «Ждут моего действия»', () => {
+    it('дробные часы сохраняются и суммируются', async () => {
+      const p = await pm
+        .post('/api/v1/projects')
+        .send({ name: 'Отменяемый проект', ownerId: ids.owner })
+        .expect(201);
+      expect(p.body.code).toBe('PRJ-000003');
+      const t = await pm
+        .post('/api/v1/projects/PRJ-000003/tasks')
+        .send({ name: 'Аналитика', workTypeId: backendTypeId, plannedHours: 1.5 })
+        .expect(201);
+      expect(t.body.plannedHours).toBe(1.5);
+      await pm
+        .post('/api/v1/projects/PRJ-000003/tasks')
+        .send({ name: 'Созвон', workTypeId: backendTypeId, plannedHours: 0.25 })
+        .expect(201);
+      const card = await pm.get('/api/v1/projects/PRJ-000003').expect(200);
+      expect(card.body.totals.plannedHours).toBe(1.75);
+    });
+
+    it('владельцу приходит проект на оценку, РП — возвращённый черновик', async () => {
+      await pm.post('/api/v1/projects/PRJ-000003/transitions').send({ to: 'PRICING' }).expect(200);
+      const ownerInbox = await owner.get('/api/v1/inbox').expect(200);
+      expect(ownerInbox.body.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ code: 'PRJ-000003', action: 'Проставить стоимости' })]),
+      );
+      await owner.post('/api/v1/projects/PRJ-000003/transitions').send({ to: 'DRAFT' }).expect(200);
+      const pmInbox = await pm.get('/api/v1/inbox').expect(200);
+      expect(pmInbox.body.items).toEqual([
+        expect.objectContaining({ code: 'PRJ-000003', action: 'Доработать проект' }),
+      ]);
+      const adminInbox = await admin.get('/api/v1/inbox').expect(200);
+      expect(adminInbox.body).toEqual({ items: [], total: 0 });
+    });
+
+    it('отмена требует причину, после отмены — только чтение', async () => {
+      const res = await pm.post('/api/v1/projects/PRJ-000003/transitions').send({ to: 'CANCELLED' }).expect(400);
+      expect(res.body.code).toBe('CANCEL_REASON_REQUIRED');
+      await pm.post('/api/v1/projects/PRJ-000003/transitions').send({ to: 'CANCELLED', reason: '   ' }).expect(400);
+      const ok = await pm
+        .post('/api/v1/projects/PRJ-000003/transitions')
+        .send({ to: 'CANCELLED', reason: 'Заказчик выбрал другого подрядчика' })
+        .expect(200);
+      expect(ok.body).toMatchObject({ status: 'CANCELLED', cancelReason: 'Заказчик выбрал другого подрядчика' });
+      expect(ok.body.allowedTransitions).toEqual([]);
+      const edit = await pm
+        .patch('/api/v1/projects/PRJ-000003')
+        .send({ version: ok.body.version, name: 'Новое' })
+        .expect(409);
+      expect(edit.body.code).toBe('PROJECT_CANCELLED');
+      const list = await pm.get('/api/v1/projects?status=CANCELLED').expect(200);
+      expect(list.body.items.map((p: { code: string }) => p.code)).toEqual(['PRJ-000003']);
+      await pm.post('/api/v1/projects/PRJ-000001/transitions').send({ to: 'CANCELLED', reason: 'x' }).expect(409);
+    });
+
+    it('вернуть отменённый проект в черновик может только владелец', async () => {
+      await pm.post('/api/v1/projects/PRJ-000003/transitions').send({ to: 'DRAFT' }).expect(403);
+      const res = await owner.post('/api/v1/projects/PRJ-000003/transitions').send({ to: 'DRAFT' }).expect(200);
+      expect(res.body).toMatchObject({ status: 'DRAFT', cancelReason: null });
+      const history = await pm.get('/api/v1/projects/PRJ-000003/history').expect(200);
+      expect(history.body.items).toEqual(
+        expect.arrayContaining([expect.objectContaining({ field: 'cancelReason', newValue: 'Заказчик выбрал другого подрядчика' })]),
+      );
+    });
+
+    it('администратор удаляет проект в любом статусе; корзина, восстановление и окончательное удаление', async () => {
+      const done = await admin.get('/api/v1/projects/PRJ-000001').expect(200);
+      expect(done.body).toMatchObject({ status: 'DONE', canDelete: true });
+      await admin.delete('/api/v1/projects/PRJ-000001').expect(204);
+      await pm.get('/api/v1/projects/PRJ-000001').expect(404);
+      await owner.delete('/api/v1/projects/PRJ-000003').expect(204);
+
+      await pm.get('/api/v1/admin/trash').expect(403);
+      const trash = await admin.get('/api/v1/admin/trash').expect(200);
+      expect(trash.body.items.map((p: { code: string }) => p.code).sort()).toEqual([
+        'PRJ-000001',
+        'PRJ-000002',
+        'PRJ-000003',
+      ]);
+      expect(trash.body.items.find((p: { code: string }) => p.code === 'PRJ-000003').deletedBy).toBe('Ольга Владелец');
+
+      await admin.post('/api/v1/admin/trash/PRJ-000001/restore').expect(204);
+      const back = await pm.get('/api/v1/projects/PRJ-000001').expect(200);
+      expect(back.body.status).toBe('DONE');
+      await admin.delete('/api/v1/admin/trash/PRJ-000001').expect(404);
+
+      await admin.delete('/api/v1/admin/trash/PRJ-000003').expect(204);
+      const after = await admin.get('/api/v1/admin/trash').expect(200);
+      expect(after.body.items.map((p: { code: string }) => p.code)).toEqual(['PRJ-000002']);
     });
   });
 });

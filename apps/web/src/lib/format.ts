@@ -10,6 +10,7 @@ export const STATUS: Record<ProjectStatus, { label: string; color: string }> = {
   PRICED: { label: 'Оценён', color: 'cyan' },
   IN_PROGRESS: { label: 'В работе', color: 'gold' },
   DONE: { label: 'Завершён', color: 'green' },
+  CANCELLED: { label: 'Отменён', color: 'red' },
 };
 
 /** Подписи кнопок переходов статуса. */
@@ -19,6 +20,7 @@ export const TRANSITION_LABELS: Record<string, string> = {
   'PRICING>DRAFT': 'Вернуть на доработку',
   'PRICED>IN_PROGRESS': 'Взять в работу',
   'IN_PROGRESS>DONE': 'Завершить проект',
+  'CANCELLED>DRAFT': 'Вернуть в черновик',
 };
 
 export const ROLE_LABELS: Record<Role, string> = {
@@ -32,7 +34,11 @@ const moneyFmt = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maxi
 export const money = (v: string | number | null | undefined) =>
   v === null || v === undefined || v === '' ? '—' : `${moneyFmt.format(Number(v))} ₽`;
 
-export const days = (v: number | null | undefined) => (v === null || v === undefined ? '—' : String(v));
+const hoursFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+
+/** Часы: дробные значения с запятой, «—» для пустого. */
+export const hours = (v: number | string | null | undefined) =>
+  v === null || v === undefined || v === '' ? '—' : hoursFmt.format(Number(v));
 
 export const dateTime = (v: string) => dayjs(v).format('DD.MM.YYYY HH:mm');
 
@@ -49,8 +55,8 @@ export const HISTORY_FIELDS: Record<string, string> = {
   name: 'Наименование',
   summary: 'Краткое описание',
   description: 'Описание',
-  plannedDays: 'Срок план, раб. дни',
-  actualDays: 'Срок факт, раб. дни',
+  plannedHours: 'Срок план, ч',
+  actualHours: 'Срок факт, ч',
   workType: 'Тип работ',
   manager: 'РП',
   owner: 'Владелец',
@@ -59,6 +65,10 @@ export const HISTORY_FIELDS: Record<string, string> = {
   actualCost: 'Фактическая стоимость',
   finalCost: 'Итоговая стоимость',
   changedAfterPricing: 'Изменена после оценки',
+  cancelReason: 'Причина отмены',
+  // Записи журнала до перехода на часы.
+  plannedDays: 'Срок план',
+  actualDays: 'Срок факт',
   contract: 'Договор',
   invoice: 'Счёт',
   customerSigned: 'Документы подписаны заказчиком',

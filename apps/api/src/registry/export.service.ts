@@ -14,6 +14,7 @@ export const STATUS_LABELS: Record<ProjectStatus, string> = {
   PRICED: 'Оценён',
   IN_PROGRESS: 'В работе',
   DONE: 'Завершён',
+  CANCELLED: 'Отменён',
 };
 
 const MONEY_FORMAT = '#,##0.00 "₽"';
@@ -50,8 +51,8 @@ export class ExportService {
       { header: 'РП', key: 'manager', width: 24 },
       { header: 'Владелец', key: 'owner', width: 24 },
       { header: 'Работ', key: 'tasksCount', width: 8 },
-      { header: 'Срок план, раб. дни', key: 'plannedDays', width: 12 },
-      { header: 'Срок факт, раб. дни', key: 'actualDays', width: 12 },
+      { header: 'Срок план, ч', key: 'plannedHours', width: 12 },
+      { header: 'Срок факт, ч', key: 'actualHours', width: 12 },
       ...(owner
         ? [
             { header: 'Фактическая стоимость', key: 'actualCost', width: 18, style: { numFmt: MONEY_FORMAT } },
@@ -62,6 +63,7 @@ export class ExportService {
             { header: 'Средства поступили, договор закрыт', key: 'paid', width: 14 },
           ]
         : []),
+      { header: 'Причина отмены', key: 'cancelReason', width: 30 },
       { header: 'Обновлён', key: 'updatedAt', width: 18, style: { numFmt: 'dd.mm.yyyy hh:mm' } },
     ];
     for (const p of items) {
@@ -72,8 +74,8 @@ export class ExportService {
         manager: p.manager.fullName,
         owner: p.owner.fullName,
         tasksCount: p.totals.tasksCount,
-        plannedDays: p.totals.plannedDays,
-        actualDays: p.totals.actualDays,
+        plannedHours: p.totals.plannedHours,
+        actualHours: p.totals.actualHours,
         ...(owner
           ? {
               actualCost: num(p.totals.actualCost),
@@ -84,6 +86,7 @@ export class ExportService {
               paid: p.paymentReceived ? 'Да' : 'Нет',
             }
           : {}),
+        cancelReason: p.cancelReason ?? '',
         updatedAt: p.updatedAt,
       });
     }
@@ -108,11 +111,12 @@ export class ExportService {
       ['Наименование', project.name],
       ['Краткое описание', project.summary ?? ''],
       ['Статус', STATUS_LABELS[project.status]],
+      ...(project.cancelReason ? ([['Причина отмены', project.cancelReason]] as [string, unknown][]) : []),
       ['РП', project.manager.fullName],
       ['Владелец', project.owner.fullName],
       ['Работ', project.totals.tasksCount],
-      ['Срок план, раб. дни', project.totals.plannedDays],
-      ['Срок факт, раб. дни', project.totals.actualDays],
+      ['Срок план, ч', project.totals.plannedHours],
+      ['Срок факт, ч', project.totals.actualHours],
     ];
     if (owner) {
       infoRows.push(
@@ -138,8 +142,8 @@ export class ExportService {
       { header: 'Номер', key: 'code', width: 16 },
       { header: 'Наименование', key: 'name', width: 40 },
       { header: 'Тип работ', key: 'type', width: 22 },
-      { header: 'Срок план, раб. дни', key: 'planned', width: 12 },
-      { header: 'Срок факт, раб. дни', key: 'actual', width: 12 },
+      { header: 'Срок план, ч', key: 'planned', width: 12 },
+      { header: 'Срок факт, ч', key: 'actual', width: 12 },
       ...(owner
         ? [
             { header: 'Фактическая стоимость', key: 'actualCost', width: 18, style: { numFmt: MONEY_FORMAT } },
@@ -154,8 +158,8 @@ export class ExportService {
         code: taskCode(number, r.number as number),
         name: r.name,
         type: r.workTypeName,
-        planned: r.plannedDays,
-        actual: r.actualDays,
+        planned: r.plannedHours,
+        actual: r.actualHours,
         ...(owner
           ? {
               actualCost: num(r.actualCost),
@@ -168,8 +172,8 @@ export class ExportService {
     }
     const total = sheet.addRow({
       code: 'Итого',
-      planned: project.totals.plannedDays,
-      actual: project.totals.actualDays,
+      planned: project.totals.plannedHours,
+      actual: project.totals.actualHours,
       ...(owner
         ? { actualCost: num(project.totals.actualCost), finalCost: num(project.totals.finalCost) }
         : {}),

@@ -28,7 +28,7 @@ import {
   type Role,
 } from '../db/schema';
 import { AttachmentsService } from './attachments.service';
-import { AuditService, diffEntries } from './audit.service';
+import { AuditService, diffEntries, type AuditInput } from './audit.service';
 import {
   SORT_FIELDS,
   type CreateProjectDto,
@@ -53,27 +53,37 @@ interface RegistryRow {
   ownerName: string;
   customerSigned: boolean;
   paymentReceived: boolean;
+  cancelReason: string | null;
+  cancelledAt: Date | null;
 }
 
 const manager = alias(users, 'manager');
 const owner = alias(users, 'owner');
 
 /** Переходы статусов и роли, которым они доступны (раздел 4 спецификации). */
+const CANCEL = { to: 'CANCELLED' as const, roles: ['PM', 'OWNER'] as Role[] };
 export const TRANSITIONS: Record<ProjectStatus, { to: ProjectStatus; roles: Role[] }[]> = {
-  DRAFT: [{ to: 'PRICING', roles: ['PM', 'OWNER'] }],
+  DRAFT: [{ to: 'PRICING', roles: ['PM', 'OWNER'] }, CANCEL],
   PRICING: [
     { to: 'PRICED', roles: ['OWNER'] },
     { to: 'DRAFT', roles: ['OWNER'] },
+    CANCEL,
   ],
-  PRICED: [{ to: 'IN_PROGRESS', roles: ['OWNER'] }],
-  IN_PROGRESS: [{ to: 'DONE', roles: ['PM'] }],
+  PRICED: [{ to: 'IN_PROGRESS', roles: ['OWNER'] }, CANCEL],
+  IN_PROGRESS: [{ to: 'DONE', roles: ['PM'] }, CANCEL],
   DONE: [],
+  // Если заказчик передумал, владелец возвращает отменённый проект в черновик.
+  CANCELLED: [{ to: 'DRAFT', roles: ['OWNER'] }],
 };
+
+/** Кто может удалить проект: РП и владелец — только черновик, администратор — в любом статусе. */
+export const canDeleteProject = (role: Role, status: ProjectStatus) =>
+  role === 'ADMIN' || ((role === 'PM' || role === 'OWNER') && status === 'DRAFT');
 
 export interface ProjectTotals {
   tasksCount: number;
-  plannedDays: number;
-  actualDays: number;
+  plannedHours: number;
+  actualHours: number;
   actualCost?: string;
   finalCost?: string;
   pricedTasksCount?: number;
@@ -84,14 +94,14 @@ const EMPTY_TOTALS = (owner: boolean): ProjectTotals =>
   owner
     ? {
         tasksCount: 0,
-        plannedDays: 0,
-        actualDays: 0,
+        plannedHours: 0,
+        actualHours: 0,
         actualCost: '0.00',
         finalCost: '0.00',
         pricedTasksCount: 0,
         changedAfterPricingCount: 0,
       }
-    : { tasksCount: 0, plannedDays: 0, actualDays: 0 };
+    : { tasksCount: 0, plannedHours: 0, actualHours: 0 };
 
 @Injectable()
 export class ProjectsService {
@@ -109,8 +119,8 @@ export class ProjectsService {
     const base = {
       projectId: tasks.projectId,
       tasksCount: count(),
-      plannedDays: sum(tasks.plannedDays),
-      actualDays: sum(tasks.actualDays),
+      plannedHours: sum(tasks.plannedHours),
+      actualHours: sum(tasks.actualHours),
     };
     const money = {
       actualCost: sum(tasks.actualCost),
@@ -127,8 +137,8 @@ export class ProjectsService {
     for (const r of rows as Array<Record<string, unknown>>) {
       const t: ProjectTotals = {
         tasksCount: Number(r.tasksCount),
-        plannedDays: Number(r.plannedDays ?? 0),
-        actualDays: Number(r.actualDays ?? 0),
+        plannedHours: Number(r.plannedHours ?? 0),
+        actualHours: Number(r.actualHours ?? 0),
       };
       if (isOwner) {
         t.actualCost = moneyOut((r.actualCost as string) ?? '0') ?? '0.00';
@@ -189,6 +199,8 @@ export class ProjectsService {
       ownerName: owner.fullName,
       customerSigned: projects.customerSigned,
       paymentReceived: projects.paymentReceived,
+      cancelReason: projects.cancelReason,
+      cancelledAt: projects.cancelledAt,
     };
   }
 
@@ -205,6 +217,8 @@ export class ProjectsService {
       manager: { id: r.managerId, fullName: r.managerName },
       owner: { id: r.ownerId, fullName: r.ownerName },
       totals,
+      cancelReason: r.cancelReason,
+      cancelledAt: r.cancelledAt,
       // Отметки владельца: у остальных ролей ключей нет совсем.
       ...(canSeeCosts(role) ? { customerSigned: r.customerSigned, paymentReceived: r.paymentReceived } : {}),
     };
@@ -260,7 +274,7 @@ export class ProjectsService {
       allowedTransitions: TRANSITIONS[project.status]
         .filter((t) => t.roles.includes(user.role))
         .map((t) => t.to),
-      canDelete: user.role === 'PM' && project.status === 'DRAFT',
+      canDelete: canDeleteProject(user.role, project.status),
     };
   }
 
@@ -399,7 +413,7 @@ export class ProjectsService {
     return this.get(code, user);
   }
 
-  async transition(code: string, to: ProjectStatus, user: AuthUser) {
+  async transition(code: string, to: ProjectStatus, user: AuthUser, reason?: string) {
     await this.db.transaction(async (tx) => {
       const project = await findProject(tx, code);
       const rule = TRANSITIONS[project.status].find((t) => t.to === to);
@@ -426,21 +440,24 @@ export class ProjectsService {
         }
       }
 
-      await tx
-        .update(projects)
-        .set({ status: to, version: project.version + 1, updatedAt: new Date() })
-        .where(eq(projects.id, project.id));
-      await this.audit.record(tx, user.id, [
-        {
-          projectId: project.id,
-          entityType: 'PROJECT',
-          entityId: project.id,
-          entityCode: projectCode(project.number),
-          field: 'status',
-          oldValue: project.status,
-          newValue: to,
-        },
-      ]);
+      const patch: Partial<Project> = { status: to, version: project.version + 1, updatedAt: new Date() };
+      const base = {
+        projectId: project.id,
+        entityType: 'PROJECT' as const,
+        entityId: project.id,
+        entityCode: projectCode(project.number),
+      };
+      const entries: AuditInput[] = [{ ...base, field: 'status', oldValue: project.status, newValue: to }];
+      if (to === 'CANCELLED') {
+        const text = reason?.trim();
+        if (!text) throw badRequest('CANCEL_REASON_REQUIRED', 'Укажите причину отмены');
+        Object.assign(patch, { cancelReason: text, cancelledAt: new Date(), cancelledBy: user.id });
+        entries.push({ ...base, field: 'cancelReason', oldValue: project.cancelReason, newValue: text });
+      } else if (project.status === 'CANCELLED') {
+        Object.assign(patch, { cancelReason: null, cancelledAt: null, cancelledBy: null });
+      }
+      await tx.update(projects).set(patch).where(eq(projects.id, project.id));
+      await this.audit.record(tx, user.id, entries);
     });
     return this.get(code, user);
   }
@@ -448,12 +465,12 @@ export class ProjectsService {
   async remove(code: string, user: AuthUser) {
     await this.db.transaction(async (tx) => {
       const project = await findProject(tx, code);
-      if (project.status !== 'DRAFT') {
+      if (!canDeleteProject(user.role, project.status)) {
         throw conflict('NOT_DRAFT', 'Удалить можно только проект в статусе «Черновик»');
       }
       await tx
         .update(projects)
-        .set({ deletedAt: new Date(), updatedAt: new Date() })
+        .set({ deletedAt: new Date(), deletedBy: user.id, updatedAt: new Date() })
         .where(eq(projects.id, project.id));
       await this.audit.record(tx, user.id, [
         {

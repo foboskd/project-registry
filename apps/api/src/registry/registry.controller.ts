@@ -42,6 +42,7 @@ import {
 import { ExportService } from './export.service';
 import { ProjectsService } from './projects.service';
 import { TasksService } from './tasks.service';
+import { InboxService, TrashService } from './workflow.service';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -112,11 +113,11 @@ export class ProjectsController {
   @Roles('PM', 'OWNER')
   @HttpCode(HttpStatus.OK)
   transition(@Param('code') code: string, @Body() dto: TransitionDto, @CurrentUser() user: AuthUser) {
-    return this.projects.transition(code, dto.to, user);
+    return this.projects.transition(code, dto.to, user, dto.reason);
   }
 
   @Delete(':code')
-  @Roles('PM')
+  @Roles('PM', 'OWNER', 'ADMIN')
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('code') code: string, @CurrentUser() user: AuthUser) {
     return this.projects.remove(code, user);
@@ -265,5 +266,41 @@ export class AttachmentsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
     return this.attachments.remove(id, user);
+  }
+}
+
+@ApiTags('inbox')
+@Controller('inbox')
+export class InboxController {
+  constructor(private readonly inbox: InboxService) {}
+
+  /** «Ждут моего действия» для текущего пользователя. */
+  @Get()
+  list(@CurrentUser() user: AuthUser) {
+    return this.inbox.list(user);
+  }
+}
+
+@ApiTags('admin')
+@Controller('admin/trash')
+@Roles('ADMIN')
+export class TrashController {
+  constructor(private readonly trash: TrashService) {}
+
+  @Get()
+  list() {
+    return this.trash.list();
+  }
+
+  @Post(':code/restore')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  restore(@Param('code') code: string, @CurrentUser() user: AuthUser) {
+    return this.trash.restore(code, user);
+  }
+
+  @Delete(':code')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  purge(@Param('code') code: string) {
+    return this.trash.purge(code);
   }
 }

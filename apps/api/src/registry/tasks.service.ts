@@ -13,7 +13,7 @@ import { assertEditable, findProject, findTask } from './lookup';
 import { canSeeCosts, OWNER_ONLY_FIELDS } from './visibility';
 
 /** Изменение этих полей у оценённой работы ставит отметку «изменена после оценки». */
-const SCOPE_FIELDS = ['name', 'description', 'workTypeId', 'plannedDays'] as const;
+const SCOPE_FIELDS = ['name', 'description', 'workTypeId', 'plannedHours'] as const;
 
 const baseColumns = {
   id: tasks.id,
@@ -21,8 +21,8 @@ const baseColumns = {
   number: tasks.number,
   name: tasks.name,
   description: tasks.description,
-  plannedDays: tasks.plannedDays,
-  actualDays: tasks.actualDays,
+  plannedHours: tasks.plannedHours,
+  actualHours: tasks.actualHours,
   position: tasks.position,
   version: tasks.version,
   createdAt: tasks.createdAt,
@@ -60,8 +60,8 @@ export class TasksService {
       name: row.name,
       description: row.description,
       workType: { id: row.workTypeId, code: row.workTypeCode, name: row.workTypeName },
-      plannedDays: row.plannedDays,
-      actualDays: row.actualDays,
+      plannedHours: row.plannedHours,
+      actualHours: row.actualHours,
       position: row.position,
       project: { code: projectCode(project.number), name: project.name },
       version: row.version,
@@ -151,8 +151,8 @@ export class TasksService {
           name: dto.name,
           description: dto.description?.trim() || null,
           workTypeId: dto.workTypeId,
-          plannedDays: dto.plannedDays,
-          actualDays: dto.actualDays ?? null,
+          plannedHours: dto.plannedHours,
+          actualHours: dto.actualHours ?? null,
           position: (maxPos ?? 0) + 1,
         })
         .returning();
@@ -192,13 +192,13 @@ export class TasksService {
       const patch: Partial<Task> = {};
       if (dto.name !== undefined) patch.name = dto.name;
       if (dto.description !== undefined) patch.description = dto.description?.trim() || null;
-      if (dto.plannedDays !== undefined) patch.plannedDays = dto.plannedDays;
-      if (dto.actualDays !== undefined) patch.actualDays = dto.actualDays;
+      if (dto.plannedHours !== undefined) patch.plannedHours = dto.plannedHours;
+      if (dto.actualHours !== undefined) patch.actualHours = dto.actualHours;
       const entries: AuditInput[] = diffEntries(this.auditBase(project, task), task, {
         name: patch.name,
         description: patch.description,
-        plannedDays: patch.plannedDays,
-        actualDays: patch.actualDays,
+        plannedHours: patch.plannedHours,
+        actualHours: patch.actualHours,
       });
       if (dto.workTypeId !== undefined && dto.workTypeId !== task.workTypeId) {
         const [oldWt] = await tx.select().from(workTypes).where(eq(workTypes.id, task.workTypeId));

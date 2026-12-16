@@ -23,6 +23,7 @@ export const projectStatus = pgEnum('project_status', [
   'PRICED',
   'IN_PROGRESS',
   'DONE',
+  'CANCELLED',
 ]);
 export const attachmentKind = pgEnum('attachment_kind', ['FILE', 'LINK']);
 /** GENERAL — постановка/материалы; CONTRACT и INVOICE — документы владельца (договор, счёт). */
@@ -89,8 +90,14 @@ export const projects = pgTable(
     // Отметки владельца: документы подписаны заказчиком; средства поступили, договор закрыт.
     customerSigned: boolean('customer_signed').notNull().default(false),
     paymentReceived: boolean('payment_received').notNull().default(false),
+    // Отмена: причина свободным текстом, кто и когда отменил.
+    cancelReason: text('cancel_reason'),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
+    cancelledBy: uuid('cancelled_by').references(() => users.id),
     version: integer('version').notNull().default(1),
+    // Мягкое удаление: проект в корзине, администратор может восстановить или удалить окончательно.
     deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    deletedBy: uuid('deleted_by').references(() => users.id),
     ...timestamps,
   },
   (t) => [index('projects_status_idx').on(t.status)],
@@ -109,8 +116,9 @@ export const tasks = pgTable(
     workTypeId: uuid('work_type_id')
       .notNull()
       .references(() => workTypes.id),
-    plannedDays: integer('planned_days').notNull(),
-    actualDays: integer('actual_days'),
+    // Сроки в часах, допускаются дробные значения (до сотых).
+    plannedHours: numeric('planned_hours', { precision: 10, scale: 2, mode: 'number' }).notNull(),
+    actualHours: numeric('actual_hours', { precision: 10, scale: 2, mode: 'number' }),
     // Денежные поля: видит и меняет только владелец.
     actualCost: numeric('actual_cost', { precision: 14, scale: 2 }),
     finalCost: numeric('final_cost', { precision: 14, scale: 2 }),
@@ -123,7 +131,7 @@ export const tasks = pgTable(
   (t) => [
     uniqueIndex('tasks_project_number_uq').on(t.projectId, t.number),
     index('tasks_project_idx').on(t.projectId),
-    check('tasks_planned_days_positive', sql`${t.plannedDays} >= 1`),
+    check('tasks_planned_hours_positive', sql`${t.plannedHours} > 0`),
   ],
 );
 

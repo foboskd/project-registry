@@ -7,6 +7,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUrl,
@@ -129,6 +130,13 @@ export class TransitionDto {
   @ApiProperty({ enum: projectStatus.enumValues })
   @IsIn(projectStatus.enumValues)
   to: (typeof projectStatus.enumValues)[number];
+
+  @ApiPropertyOptional({ description: 'Причина отмены, обязательна при переходе в CANCELLED' })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(2000)
+  reason?: string;
 }
 
 // ---------- Работы ----------
@@ -166,19 +174,19 @@ export class CreateTaskDto extends CostFieldsGuard {
   @IsUUID()
   workTypeId: string;
 
-  @ApiProperty({ description: 'Плановый срок, рабочие дни' })
-  @IsInt()
-  @Min(1)
-  @Max(9999)
-  plannedDays: number;
+  @ApiProperty({ description: 'Плановый срок, часы' })
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(99999)
+  plannedHours: number;
 
-  @ApiPropertyOptional({ description: 'Фактический срок, рабочие дни' })
+  @ApiPropertyOptional({ description: 'Фактический срок, часы' })
   @IsOptional()
   @ValidateIf((_, v) => v !== null)
-  @IsInt()
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
   @Min(0)
-  @Max(9999)
-  actualDays?: number | null;
+  @Max(99999)
+  actualHours?: number | null;
 }
 
 export class UpdateTaskDto extends CostFieldsGuard {
@@ -203,17 +211,17 @@ export class UpdateTaskDto extends CostFieldsGuard {
   workTypeId?: string;
 
   @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(9999)
-  plannedDays?: number;
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(99999)
+  plannedHours?: number;
 
   @IsOptional()
   @ValidateIf((_, v) => v !== null)
-  @IsInt()
+  @IsNumber({ allowNaN: false, allowInfinity: false, maxDecimalPlaces: 2 })
   @Min(0)
-  @Max(9999)
-  actualDays?: number | null;
+  @Max(99999)
+  actualHours?: number | null;
 }
 
 export class SetCostsDto {

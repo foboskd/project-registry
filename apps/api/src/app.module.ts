@@ -11,8 +11,11 @@ import {
   AttachmentsController,
   ProjectsController,
   TasksController,
+  InboxController,
+  TrashController,
 } from './registry/registry.controller';
 import { TasksService } from './registry/tasks.service';
+import { InboxService, TrashService } from './registry/workflow.service';
 import { StorageModule } from './storage/storage';
 
 @Controller('health')
@@ -32,8 +35,10 @@ class HealthController {
     TasksController,
     AttachmentsController,
     AdminController,
+    InboxController,
+    TrashController,
     ReferenceController,
   ],
-  providers: [AuditService, AttachmentsService, ProjectsService, TasksService, ExportService],
+  providers: [AuditService, AttachmentsService, ProjectsService, TasksService, ExportService, InboxService, TrashService],
 })
 export class AppModule {}

@@ -1,6 +1,6 @@
 'use client';
 
-import { DeleteOutlined, DownloadOutlined, EditOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EditOutlined, StopOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert,
@@ -9,6 +9,8 @@ import {
   Button,
   Card,
   Descriptions,
+  Input,
+  Modal,
   Popconfirm,
   Result,
   Space,
@@ -20,7 +22,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { API, api, ApiError, errorText } from '@/lib/api';
-import { dateTime, money, TRANSITION_LABELS } from '@/lib/format';
+import { dateTime, hours, money, TRANSITION_LABELS } from '@/lib/format';
 import { useMe } from '@/lib/hooks';
 import type { Project, ProjectStatus } from '@/lib/types';
 import { Attachments } from './Attachments';
@@ -38,6 +40,8 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
   const { message, modal } = App.useApp();
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   const { data: project, isLoading, error } = useQuery({
     queryKey: ['project', code],
@@ -57,7 +61,7 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
   }
   if (error || !project) return <Alert type="error" showIcon message={errorText(error)} style={{ margin: 24 }} />;
 
-  const readOnly = project.status === 'DONE' || me.role === 'ADMIN';
+  const readOnly = project.status === 'DONE' || project.status === 'CANCELLED' || me.role === 'ADMIN';
   const isOwner = me.role === 'OWNER';
 
   const refresh = (p?: Project) => {
@@ -65,12 +69,13 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
     else void qc.invalidateQueries({ queryKey: ['project', code] });
     void qc.invalidateQueries({ queryKey: ['history'] });
     void qc.invalidateQueries({ queryKey: ['projects'] });
+    void qc.invalidateQueries({ queryKey: ['inbox'] });
   };
 
-  const transition = async (to: ProjectStatus) => {
+  const transition = async (to: ProjectStatus, reason?: string) => {
     setBusy(true);
     try {
-      refresh(await api<Project>(`/projects/${code}/transitions`, { json: { to } }));
+      refresh(await api<Project>(`/projects/${code}/transitions`, { json: { to, reason } }));
     } catch (e) {
       if (e instanceof ApiError && e.code === 'UNPRICED_TASKS') {
         const list = (e.details as { tasks: { code: string; name: string }[] }).tasks;
@@ -92,6 +97,14 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmCancel = async () => {
+    const reason = cancelReason.trim();
+    if (!reason) return;
+    await transition('CANCELLED', reason);
+    setCancelling(false);
+    setCancelReason('');
   };
 
   const remove = async () => {
@@ -119,8 +132,10 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
         <StatusTag status={project.status} />
         <div className="spacer" />
         <Space wrap>
-          {!readOnly &&
-            project.allowedTransitions.map((to) => (
+          {me.role !== 'ADMIN' &&
+            project.allowedTransitions
+              .filter((to) => to !== 'CANCELLED')
+              .map((to) => (
               <Button
                 key={to}
                 type={to === 'DRAFT' ? 'default' : 'primary'}
@@ -130,6 +145,11 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
                 {TRANSITION_LABELS[`${project.status}>${to}`] ?? to}
               </Button>
             ))}
+          {project.allowedTransitions.includes('CANCELLED') && me.role !== 'ADMIN' && (
+            <Button danger icon={<StopOutlined />} onClick={() => setCancelling(true)}>
+              Отменить проект
+            </Button>
+          )}
           {!readOnly && (
             <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
               Редактировать
@@ -141,7 +161,7 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
           {project.canDelete && (
             <Popconfirm
               title="Удалить проект?"
-              description="Проект пропадёт из реестра."
+              description="Проект попадёт в корзину. Восстановить его может администратор."
               okText="Удалить"
               okButtonProps={{ danger: true }}
               onConfirm={remove}
@@ -154,14 +174,29 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
         </Space>
       </div>
 
+      {project.status === 'CANCELLED' && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Проект отменён"
+          description={
+            <span style={{ whiteSpace: 'pre-wrap' }}>
+              {project.cancelReason}
+              {project.cancelledAt ? ` (${dateTime(project.cancelledAt)})` : ''}
+            </span>
+          }
+        />
+      )}
+
       <Card style={{ marginBottom: 16 }}>
         <Descriptions size="small" column={{ xs: 1, md: 2, xl: 3 }}>
           <Descriptions.Item label="Номер">{project.code}</Descriptions.Item>
           <Descriptions.Item label="РП">{project.manager.fullName}</Descriptions.Item>
           <Descriptions.Item label="Владелец">{project.owner.fullName}</Descriptions.Item>
           <Descriptions.Item label="Работ">{t.tasksCount}</Descriptions.Item>
-          <Descriptions.Item label="Срок план / факт, раб. дни">
-            {t.plannedDays} / {t.actualDays}
+          <Descriptions.Item label="Срок план / факт, ч">
+            {hours(t.plannedHours)} / {hours(t.actualHours)}
           </Descriptions.Item>
           {isOwner && (
             <Descriptions.Item label="Итоговая стоимость">
@@ -202,6 +237,29 @@ export function ProjectCard({ code, openTask }: { code: string; openTask?: strin
           ]}
         />
       </Card>
+
+      <Modal
+        title={`Отменить проект ${project.code}?`}
+        open={cancelling}
+        okText="Отменить проект"
+        cancelText="Не отменять"
+        okButtonProps={{ danger: true, disabled: !cancelReason.trim(), loading: busy }}
+        onOk={confirmCancel}
+        onCancel={() => setCancelling(false)}
+      >
+        <Typography.Paragraph type="secondary">
+          Проект станет доступен только для чтения. Владелец сможет вернуть его в черновик.
+        </Typography.Paragraph>
+        <Input.TextArea
+          autoFocus
+          rows={4}
+          maxLength={2000}
+          showCount
+          placeholder="Причина отмены, например: заказчик выбрал другого подрядчика"
+          value={cancelReason}
+          onChange={(e) => setCancelReason(e.target.value)}
+        />
+      </Modal>
 
       {editing && (
         <ProjectEditModal project={project} open onClose={() => setEditing(false)} onSaved={(p) => refresh(p)} />

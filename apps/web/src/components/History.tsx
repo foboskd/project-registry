@@ -9,6 +9,8 @@ import type { HistoryEntry } from '@/lib/types';
 function describe(e: HistoryEntry) {
   if (e.field === 'created') return `Создано: ${e.newValue}`;
   if (e.field === 'deleted') return `Удалено: ${e.oldValue}`;
+  if (e.field === 'restored') return `Восстановлено из корзины: ${e.newValue}`;
+  if (e.field === 'cancelReason') return `Причина отмены: ${e.newValue}`;
   if (e.field === 'attachment') {
     return e.newValue ? `Добавлено вложение: ${e.newValue}` : `Удалено вложение: ${e.oldValue}`;
   }

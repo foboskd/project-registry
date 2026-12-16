@@ -27,7 +27,7 @@ import type { ColumnsType } from 'antd/es/table';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { api, errorText } from '@/lib/api';
-import { days, money } from '@/lib/format';
+import { hours, money } from '@/lib/format';
 import { useWorkTypes } from '@/lib/hooks';
 import { useTaskMutations } from '@/lib/taskMutations';
 import type { Me, Project, Task } from '@/lib/types';
@@ -86,11 +86,11 @@ export function TasksTable({ project, me, readOnly }: Props) {
     }
   };
 
-  const add = async (values: { name: string; workTypeId: string; plannedDays: number }) => {
+  const add = async (values: { name: string; workTypeId: string; plannedHours: number }) => {
     setAdding(true);
     try {
       await api(`/projects/${project.code}/tasks`, { json: values });
-      form.resetFields(['name', 'plannedDays']);
+      form.resetFields(['name', 'plannedHours']);
       refresh();
     } catch (e) {
       message.error(errorText(e));
@@ -157,36 +157,36 @@ export function TasksTable({ project, me, readOnly }: Props) {
         ),
       },
       {
-        title: 'Срок план, раб. дни',
-        key: 'plannedDays',
+        title: 'Срок план, ч',
+        key: 'plannedHours',
         width: 110,
         align: 'right',
         render: (_, t) => (
           <EditableCell
-            kind="days"
+            kind="hours"
             required
-            min={1}
+            min={0.01}
             className="num"
-            value={t.plannedDays}
-            display={days(t.plannedDays)}
+            value={t.plannedHours}
+            display={hours(t.plannedHours)}
             editable={canEdit}
-            onSave={(v) => m.patch(t, { plannedDays: v })}
+            onSave={(v) => m.patch(t, { plannedHours: v })}
           />
         ),
       },
       {
-        title: 'Срок факт, раб. дни',
-        key: 'actualDays',
+        title: 'Срок факт, ч',
+        key: 'actualHours',
         width: 110,
         align: 'right',
         render: (_, t) => (
           <EditableCell
-            kind="days"
+            kind="hours"
             className="num"
-            value={t.actualDays}
-            display={days(t.actualDays)}
+            value={t.actualHours}
+            display={hours(t.actualHours)}
             editable={canEdit}
-            onSave={(v) => m.patch(t, { actualDays: v })}
+            onSave={(v) => m.patch(t, { actualHours: v })}
           />
         ),
       },
@@ -285,8 +285,8 @@ export function TasksTable({ project, me, readOnly }: Props) {
               <Table.Summary.Cell index={0} colSpan={3}>
                 Итого: {t.tasksCount} {isOwner && `· оценено ${t.pricedTasksCount} из ${t.tasksCount}`}
               </Table.Summary.Cell>
-              <Table.Summary.Cell index={3} align="right">{t.plannedDays}</Table.Summary.Cell>
-              <Table.Summary.Cell index={4} align="right">{t.actualDays}</Table.Summary.Cell>
+              <Table.Summary.Cell index={3} align="right">{hours(t.plannedHours)}</Table.Summary.Cell>
+              <Table.Summary.Cell index={4} align="right">{hours(t.actualHours)}</Table.Summary.Cell>
               <Table.Summary.Cell index={5} />
               {isOwner && (
                 <>
@@ -308,8 +308,8 @@ export function TasksTable({ project, me, readOnly }: Props) {
           <Form.Item name="workTypeId" rules={[{ required: true, message: 'Тип' }]}>
             <Select placeholder="Тип работ" style={{ width: 200 }} options={typeOptions} />
           </Form.Item>
-          <Form.Item name="plannedDays" rules={[{ required: true, message: 'Срок' }]}>
-            <InputNumber placeholder="Срок, раб. дни" min={1} max={9999} precision={0} style={{ width: 140 }} />
+          <Form.Item name="plannedHours" rules={[{ required: true, message: 'Срок' }]}>
+            <InputNumber placeholder="Срок, ч" min={0.01} max={99999} step={0.5} precision={2} decimalSeparator="," style={{ width: 140 }} />
           </Form.Item>
           <Button type="primary" htmlType="submit" icon={<PlusOutlined />} loading={adding}>
             Добавить
@@ -318,7 +318,11 @@ export function TasksTable({ project, me, readOnly }: Props) {
       )}
       {readOnly && (
         <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
-          Проект завершён, работы доступны только для чтения.
+          {project.status === 'CANCELLED'
+            ? 'Проект отменён, работы доступны только для чтения.'
+            : project.status === 'DONE'
+              ? 'Проект завершён, работы доступны только для чтения.'
+              : 'Работы доступны только для чтения.'}
         </Typography.Text>
       )}
     </div>

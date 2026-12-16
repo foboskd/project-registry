@@ -3,7 +3,7 @@
 import { Input, InputNumber, Select } from 'antd';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
-type Kind = 'text' | 'days' | 'money' | 'select';
+type Kind = 'text' | 'hours' | 'money' | 'select';
 
 interface Props {
   kind: Kind;
@@ -88,13 +88,15 @@ export function EditableCell({ kind, value, display, editable, required, min, op
           onKeyDown={(e) => e.key === 'Escape' && cancel()}
         />
       );
-    case 'days':
+    case 'hours':
       return (
         <InputNumber
           {...common}
           min={min ?? 0}
-          max={9999}
-          precision={0}
+          max={99999}
+          step={0.5}
+          precision={2}
+          decimalSeparator=","
           value={draft as number | null}
           onChange={(v) => setDraft(v)}
           onBlur={() => void commit()}

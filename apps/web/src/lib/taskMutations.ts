@@ -26,6 +26,7 @@ export function useTaskMutations(projectCode: string) {
     qc.setQueryData(['task', task.code], task);
     void qc.invalidateQueries({ queryKey: ['project', projectCode] });
     void qc.invalidateQueries({ queryKey: ['history'] });
+    void qc.invalidateQueries({ queryKey: ['inbox'] });
   };
 
   const fail = (e: unknown) => {

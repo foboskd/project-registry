@@ -1,5 +1,5 @@
 export type Role = 'PM' | 'OWNER' | 'ADMIN';
-export type ProjectStatus = 'DRAFT' | 'PRICING' | 'PRICED' | 'IN_PROGRESS' | 'DONE';
+export type ProjectStatus = 'DRAFT' | 'PRICING' | 'PRICED' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
 
 export interface Me {
   id: string;
@@ -28,8 +28,8 @@ export interface Attachment {
 /** Денежные поля приходят только владельцу: у РП этих ключей в ответе нет. */
 export interface Totals {
   tasksCount: number;
-  plannedDays: number;
-  actualDays: number;
+  plannedHours: number;
+  actualHours: number;
   actualCost?: string;
   finalCost?: string;
   pricedTasksCount?: number;
@@ -48,6 +48,8 @@ export interface ProjectListItem {
   manager: UserRef;
   owner: UserRef;
   totals: Totals;
+  cancelReason: string | null;
+  cancelledAt: string | null;
   /** Отметки владельца: у РП этих ключей в ответе нет. */
   customerSigned?: boolean;
   paymentReceived?: boolean;
@@ -73,8 +75,8 @@ export interface Task {
   name: string;
   description: string | null;
   workType: WorkType;
-  plannedDays: number;
-  actualDays: number | null;
+  plannedHours: number;
+  actualHours: number | null;
   position: number;
   project: { code: string; name: string };
   version: number;
@@ -121,4 +123,21 @@ export interface AdminUser {
 export interface AdminWorkType extends WorkType {
   sortOrder: number;
   isActive: boolean;
+}
+
+export interface InboxItem {
+  code: string;
+  name: string;
+  status: ProjectStatus;
+  action: string;
+  details?: string;
+  updatedAt: string;
+}
+
+export interface TrashItem {
+  code: string;
+  name: string;
+  status: ProjectStatus;
+  deletedAt: string;
+  deletedBy: string | null;
 }

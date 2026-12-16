@@ -20,6 +20,7 @@ import {
 import { useState } from 'react';
 import { api, errorText } from '@/lib/api';
 import { dateTime, ROLE_LABELS } from '@/lib/format';
+import { TrashTab } from '@/components/TrashTab';
 import { useMe } from '@/lib/hooks';
 import type { AdminUser, AdminWorkType, Role } from '@/lib/types';
 
@@ -240,6 +241,7 @@ export default function AdminPage() {
         items={[
           { key: 'users', label: 'Пользователи', children: <UsersTab /> },
           { key: 'types', label: 'Типы работ', children: <WorkTypesTab /> },
+          { key: 'trash', label: 'Корзина', children: <TrashTab /> },
         ]}
       />
     </div>

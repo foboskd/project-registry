@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { StatusTag } from '@/components/StatusTag';
 import { API, api, errorText } from '@/lib/api';
-import { dateTime, money, STATUS } from '@/lib/format';
+import { dateTime, hours, money, STATUS } from '@/lib/format';
 import { useMe, useUserOptions } from '@/lib/hooks';
 import type { Paged, ProjectListItem, ProjectStatus } from '@/lib/types';
 
@@ -73,17 +73,26 @@ export default function RegistryPage() {
         key: 'status',
         sorter: true,
         width: 120,
-        render: (s: ProjectStatus) => <StatusTag status={s} />,
+        render: (s: ProjectStatus, p) =>
+          s === 'CANCELLED' && p.cancelReason ? (
+            <Tooltip title={`Причина: ${p.cancelReason}`}>
+              <span>
+                <StatusTag status={s} />
+              </span>
+            </Tooltip>
+          ) : (
+            <StatusTag status={s} />
+          ),
       },
       { title: 'РП', key: 'manager', render: (_, p) => p.manager.fullName },
       { title: 'Владелец', key: 'owner', render: (_, p) => p.owner.fullName },
       { title: 'Работ', key: 'tasks', width: 70, align: 'right', render: (_, p) => p.totals.tasksCount },
       {
-        title: 'Срок план, раб. дни',
+        title: 'Срок план, ч',
         key: 'planned',
         width: 110,
         align: 'right',
-        render: (_, p) => p.totals.plannedDays,
+        render: (_, p) => hours(p.totals.plannedHours),
       },
     ];
     if (isOwner) {

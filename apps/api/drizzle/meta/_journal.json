@@ -15,6 +15,13 @@
       "when": 1797451096905,
       "tag": "0001_owner_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797454126761,
+      "tag": "0002_cancel_trash_hours",
+      "breakpoints": true
     }
   ]
 }

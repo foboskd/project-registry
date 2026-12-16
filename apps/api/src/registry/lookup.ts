@@ -1,6 +1,6 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull } from 'drizzle-orm';
 import { parseProjectCode, parseTaskCode } from '../common/codes';
-import { notFound, projectDone } from '../common/errors';
+import { notFound, projectCancelled, projectDone } from '../common/errors';
 import type { DbOrTx } from '../db/db.module';
 import { projects, tasks, type Project, type Task } from '../db/schema';
 
@@ -36,4 +36,17 @@ export async function findTask(db: DbOrTx, code: string): Promise<{ task: Task; 
 
 export function assertEditable(project: Project) {
   if (project.status === 'DONE') throw projectDone();
+  if (project.status === 'CANCELLED') throw projectCancelled();
+}
+
+/** Проект из корзины (мягко удалённый). */
+export async function findDeletedProject(db: DbOrTx, code: string): Promise<Project> {
+  const number = parseProjectCode(code);
+  if (number === null) throw notFound('Проект не найден');
+  const [project] = await db
+    .select()
+    .from(projects)
+    .where(and(eq(projects.number, number), isNotNull(projects.deletedAt)));
+  if (!project) throw notFound('Проекта нет в корзине');
+  return project;
 }

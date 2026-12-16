@@ -32,3 +32,6 @@ export const versionConflict = () =>
 
 export const projectDone = () =>
   conflict('PROJECT_DONE', 'Проект завершён и доступен только для чтения.');
+
+export const projectCancelled = () =>
+  conflict('PROJECT_CANCELLED', 'Проект отменён и доступен только для чтения.');

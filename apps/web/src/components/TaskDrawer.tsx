@@ -22,8 +22,8 @@ interface Values {
   name: string;
   description: string | null;
   workTypeId: string;
-  plannedDays: number;
-  actualDays: number | null;
+  plannedHours: number;
+  actualHours: number | null;
   actualCost?: string | null;
   finalCost?: string | null;
 }
@@ -48,8 +48,8 @@ export function TaskDrawer({ projectCode, taskCode, me, onClose }: Props) {
         name: task.name,
         description: task.description,
         workTypeId: task.workType.id,
-        plannedDays: task.plannedDays,
-        actualDays: task.actualDays,
+        plannedHours: task.plannedHours,
+        actualHours: task.actualHours,
         actualCost: task.actualCost,
         finalCost: task.finalCost,
       });
@@ -66,8 +66,8 @@ export function TaskDrawer({ projectCode, taskCode, me, onClose }: Props) {
       if (v.name !== task.name) patch.name = v.name;
       if ((v.description ?? null) !== (task.description ?? null)) patch.description = v.description || null;
       if (v.workTypeId !== task.workType.id) patch.workTypeId = v.workTypeId;
-      if (v.plannedDays !== task.plannedDays) patch.plannedDays = v.plannedDays;
-      if ((v.actualDays ?? null) !== (task.actualDays ?? null)) patch.actualDays = v.actualDays ?? null;
+      if (v.plannedHours !== task.plannedHours) patch.plannedHours = v.plannedHours;
+      if ((v.actualHours ?? null) !== (task.actualHours ?? null)) patch.actualHours = v.actualHours ?? null;
 
       let version = task.version;
       if (Object.keys(patch).length) {
@@ -141,11 +141,11 @@ export function TaskDrawer({ projectCode, taskCode, me, onClose }: Props) {
                       <Form.Item name="workTypeId" label="Тип работ" rules={[{ required: true }]}>
                         <Select options={typeOptions} style={{ width: 220 }} />
                       </Form.Item>
-                      <Form.Item name="plannedDays" label="Срок план, раб. дни" rules={[{ required: true }]}>
-                        <InputNumber min={1} max={9999} precision={0} />
+                      <Form.Item name="plannedHours" label="Срок план, ч" rules={[{ required: true }]}>
+                        <InputNumber min={0.01} max={99999} step={0.5} precision={2} decimalSeparator="," />
                       </Form.Item>
-                      <Form.Item name="actualDays" label="Срок факт, раб. дни">
-                        <InputNumber min={0} max={9999} precision={0} />
+                      <Form.Item name="actualHours" label="Срок факт, ч">
+                        <InputNumber min={0} max={99999} step={0.5} precision={2} decimalSeparator="," />
                       </Form.Item>
                     </Space>
                     {isOwner && (
