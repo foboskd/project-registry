@@ -48,6 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         ]
       : []),
     ...(me?.role === 'ADMIN' ? [{ key: '/admin', label: <Link href="/admin">Администрирование</Link> }] : []),
+    { key: '/help', label: <Link href="/help">Справка</Link> },
   ];
   const selected = items.find((i) => pathname.startsWith(i.key))?.key ?? '/projects';
 
